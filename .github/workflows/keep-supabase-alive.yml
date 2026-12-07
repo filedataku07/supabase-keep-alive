@@ -6,6 +6,9 @@ on:
     - cron: '0 0 */3 * *'
   workflow_dispatch: # Memungkinkan Anda test jalankan manual dari tab Actions
 
+permissions:
+  contents: write # untuk push commit heartbeat
+
 jobs:
   ping-supabase:
     runs-on: ubuntu-latest
@@ -21,3 +24,21 @@ jobs:
           curl -X GET "${{ secrets.SUPABASE_URL_TITIPINAJA }}/rest/v1/profiles?select=id&limit=1" \
           -H "apikey: ${{ secrets.SUPABASE_KEY_TITIPINAJA }}" \
           -H "Authorization: Bearer ${{ secrets.SUPABASE_KEY_TITIPINAJA }}"
+
+      # GitHub mematikan cron workflow di repo publik yang tanpa aktivitas selama 60 hari.
+      # Run schedule TIDAK dihitung aktivitas, tapi commit/push dihitung — jadi workflow
+      # ini mendorong commit heartbeat kecil setiap run supaya repo tidak pernah dianggap
+      # inaktif. `if: always()` supaya heartbeat tetap jalan walau ping gagal.
+      - name: Checkout
+        if: always()
+        uses: actions/checkout@v4
+
+      - name: Heartbeat commit (anti auto-disable 60 hari)
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          date -u +"%Y-%m-%dT%H:%M:%SZ" > .github/heartbeat.txt
+          git add .github/heartbeat.txt
+          git commit -m "chore: heartbeat keepalive [skip ci]" || echo "nothing to commit"
+          git push
